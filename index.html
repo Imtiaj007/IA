@@ -150,7 +150,7 @@
                     <i data-lucide="linkedin" class="w-4 h-4"></i>
                     LinkedIn
                 </a>
-                <a href="https://imtiaj007.github.io/photography/" target="_blank" rel="noopener noreferrer" class="sm:hidden inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-surface border border-white/[0.08] text-zinc-300 text-sm font-medium hover:text-white transition-all">
+                <a href="https://imtiajphotography.netlify.app/" target="_blank" rel="noopener noreferrer" class="sm:hidden inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-surface border border-white/[0.08] text-zinc-300 text-sm font-medium hover:text-white transition-all">
                     <i data-lucide="camera" class="w-4 h-4"></i>
                     Photography
                 </a>
@@ -301,7 +301,7 @@
         <div class="max-w-5xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
             <p>© <span id="year"></span> MD. Emtiuj Ahmed Eipty. All rights reserved.</p>
             <div class="flex items-center gap-3">
-                <a href="https://imtiaj007.github.io/IA/" class="font-mono hover:text-zinc-300 transition-colors">imtiaj007.github.io/IA</a>
+                <a href="https://imtiaj007.github.io/IA/" class="font-mono hover:text-zinc-300 transition-colors">Emtiuj Ahmed</a>
                 <span>•</span>
                 <span class="font-mono">Dhaka, Bangladesh</span>
             </div>
@@ -325,7 +325,8 @@
                 <button onclick="closeModal('unlock-modal')" class="text-zinc-500 hover:text-zinc-200"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <p class="text-xs text-zinc-400 mb-4 leading-relaxed">
-                Enter your custom admin password.            </p>
+                Enter your custom admin password.
+            </p>
             <form onsubmit="event.preventDefault(); verifyAndUnlock();">
                 <input id="secret-token-input" type="password" placeholder="Enter your password..." 
                        class="w-full px-3.5 py-2.5 rounded-lg bg-black/50 border border-white/10 text-sm text-zinc-100 font-mono focus:outline-none focus:border-sky-400 mb-4">
@@ -403,7 +404,7 @@
         const GITHUB_REPO = 'IA';
         const DATA_FILE_PATH = 'data.json';
 
-        // আপনার এনক্রিপ্টেড ভল্ট স্ট্রিং তৈরি হলে নিচের কোটেশনের ভেতর বসান (অথবা সরাসরি GitHub Token দিয়েও আনলক করতে পারবেন):
+        // কনসোল থেকে তৈরি করা এনক্রিপ্টেড ভল্ট স্ট্রিংটি নিচের কোটেশনের ভেতর বসান:
         const ENCRYPTED_VAULT = '';
 
         const DEFAULT_PORTFOLIO_DATA = {
@@ -519,17 +520,32 @@
 
             try {
                 let token = input;
-                // If user configured ENCRYPTED_VAULT and didn't paste a raw github token, decrypt using custom password
-                if (ENCRYPTED_VAULT && !input.startsWith('github_pat_') && !input.startsWith('ghp_')) {
-                    token = await decryptToken(input);
+
+                if (!input.startsWith('github_pat_') && !input.startsWith('ghp_')) {
+                    if (!ENCRYPTED_VAULT || ENCRYPTED_VAULT.trim() === '') {
+                        throw new Error('ENCRYPTED_VAULT is empty in index.html! Set the vault first or paste your raw GitHub token (ghp_... / github_pat_...).');
+                    }
+                    try {
+                        token = await decryptToken(input);
+                    } catch (e) {
+                        throw new Error('Wrong custom password! Could not decrypt vault.');
+                    }
                 }
 
                 const res = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
+                    headers: { 
+                        'Authorization': `token ${token}`,
+                        'Accept': 'application/vnd.github.v3+json'
+                    }
                 });
+
+                if (!res.ok) {
+                    throw new Error(`GitHub rejected token (Status ${res.status}). Check your token.`);
+                }
+
                 const repoInfo = await res.json();
-                if (!res.ok || !repoInfo.permissions?.push) {
-                    throw new Error('Wrong password or invalid token permissions.');
+                if (!repoInfo.permissions?.push) {
+                    throw new Error('Token lacks write (push) permission to Imtiaj007/IA.');
                 }
                 
                 sessionStorage.setItem('gh_admin_token', token);
@@ -538,7 +554,7 @@
                 updateAdminUI();
                 renderPortfolio();
             } catch (err) {
-                alert('Unlock failed: Wrong password or invalid key.');
+                alert(err.message);
             } finally {
                 btn.textContent = 'Unlock';
             }
@@ -695,7 +711,7 @@
             try {
                 let sha = null;
                 const getRes = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${DATA_FILE_PATH}`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
+                    headers: { 'Authorization': `token ${token}` }
                 });
                 if (getRes.ok) {
                     const fileData = await getRes.json();
@@ -714,7 +730,7 @@
                 const putRes = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${DATA_FILE_PATH}`, {
                     method: 'PUT',
                     headers: {
-                        'Authorization': `Bearer ${token}`,
+                        'Authorization': `token ${token}`,
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify(payload)
